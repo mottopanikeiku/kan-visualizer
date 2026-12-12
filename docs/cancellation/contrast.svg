@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 916 408" width="916" height="408" role="img" aria-labelledby="title desc">
+  <title id="title">Two equal steps in y, two different checks</title>
+  <desc id="desc">At x = π/2, moving from 0 to 1.5 lowers the target; moving from −0.75 to +0.75 leaves it unchanged. Below: on 256 test pairs, the discovery triple misses both limits. The exploratory seven pass treatment (23.93% versus 25%) but miss symmetry (10.04% versus 8.76%). All 15 reproduce the model and leak 3.76%.</desc>
+  <defs>
+    <!-- y = exp(−u²), 80 horizontal and 124 vertical units per 1. -->
+    <path id="half" d="M0 0 C6.67 0 13.33 3.63 20 7.51 S33.33 19.39 40 27.43 S53.33 44.52 60 53.35 S73.33 70.79 80 78.38 S93.33 92.60 100 98.01 S113.33 107.66 120 110.93 S133.33 116.51 140 118.20 S153.33 120.97 160 121.73"/>
+    <g id="wave" fill="none" stroke="#183436" stroke-width="2.5">
+      <path d="M-178 124H178 M0 0V124" stroke="#b5c6c1" stroke-width="1.2"/>
+      <use href="#half"/><use href="#half" transform="scale(-1 1)"/>
+    </g>
+    <g id="scores" font-size="15">
+      <path d="M96 302H381 M96 339H381 M96 376H381" stroke="#dfe5df" stroke-width="12"/>
+      <text x="26" y="307">3 of 15</text><text x="26" y="344">7 of 15</text><text x="26" y="381">All 15</text>
+    </g>
+  </defs>
+  <rect width="916" height="408" fill="#f8f7f1"/>
+  <path d="M458 20V390 M24 226H892" stroke="#bdcbc7"/>
+  <g font-family="system-ui, sans-serif" fill="#183436" font-size="16">
+    <g text-anchor="middle">
+      <text x="229" y="32" font-size="21" font-weight="600">Move away from zero</text>
+      <text x="687" y="32" font-size="21" font-weight="600">Flip the sign</text>
+      <use href="#wave" x="229" y="56"/><use href="#wave" x="687" y="56"/>
+      <g fill="#006e66">
+        <path d="M229 56V180 M349 167V180" stroke="#006e66" stroke-width="1.5" stroke-dasharray="3 3"/>
+        <circle cx="229" cy="56" r="5"/><circle cx="349" cy="167" r="5"/>
+        <path d="M229 94H349" stroke="#006e66" stroke-width="2"/><path d="M349 94l-10 -5v10Z"/>
+        <path d="M349 101V156" stroke="#006e66" stroke-width="2"/><path d="M349 156l-5 -10h10Z"/>
+        <text x="229" y="202">0</text><text x="349" y="202">1.5</text>
+        <text x="117" y="82" font-weight="600">Attenuation</text>
+      </g>
+      <g fill="#a03b1c">
+        <path d="M627 109V180 M747 109V180" stroke="#a03b1c" stroke-width="1.5" stroke-dasharray="3 3"/>
+        <circle cx="627" cy="109.35" r="5"/><circle cx="747" cy="109.35" r="5"/>
+        <path d="M627 109.35H741" stroke="#a03b1c" stroke-width="2"/><path d="M741 109.35l-10 -5v10Z"/>
+        <text x="627" y="202">−0.75</text><text x="747" y="202">+0.75</text>
+        <text x="687" y="143" font-weight="600">No change</text>
+      </g>
+      <text x="420" y="185" font-style="italic">y</text><text x="878" y="185" font-style="italic">y</text>
+    </g>
+    <g font-weight="600" font-size="18">
+      <text x="26" y="253">Test · treatment error</text><text x="484" y="253">Test · sign leakage</text>
+    </g>
+    <use href="#scores"/><use href="#scores" x="458"/>
+    <!-- Both scales are 0–50%, 5.7 units per percentage point. -->
+    <path d="M96 302h245.955 M96 339h136.401" stroke="#006e66" stroke-width="12"/>
+    <path d="M554 302h125.97 M554 339h57.228 M554 376h21.432" stroke="#a03b1c" stroke-width="12"/>
+    <path d="M238.5 285V390 M603.932 285V390" stroke="#183436" stroke-width="2" stroke-dasharray="4 3"/>
+    <g text-anchor="middle" font-size="14">
+      <text x="238.5" y="278">25% limit</text><text x="603.932" y="278">8.76% limit</text>
+    </g>
+    <g text-anchor="end" font-size="15" font-weight="600">
+      <text x="438" y="307">43.15%</text><text x="438" y="344">23.93%</text><text x="438" y="381">0%</text>
+      <text x="896" y="307">22.10%</text><text x="896" y="344">10.04%</text><text x="896" y="381">3.76%</text>
+    </g>
+  </g>
+</svg>

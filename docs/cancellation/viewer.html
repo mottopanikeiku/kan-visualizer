@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>The missing branches · KAN cancellation experiment</title>
+    <style>
+        :root {
+            --ink: #183436;
+            --muted: #425d5e;
+            --line: #bacbc6;
+            --paper: #f8f7f1;
+            --cool: #006e66;
+            --hot: #a03b1c;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: var(--paper);
+            color: var(--ink);
+            font: 16px/1.5 system-ui, sans-serif;
+            font-variant-numeric: tabular-nums;
+        }
+        main { width: min(94%, 1080px); margin: 1.5rem auto; }
+        header, section, footer { border-top: 1px solid var(--line); padding: 1rem 0; }
+        header { border-top: 4px solid var(--ink); }
+        h1 {
+            font: normal clamp(2.35rem, 5vw, 4.4rem)/1.05 Georgia, serif;
+            letter-spacing: -0.045em;
+            margin: 0.35rem 0 0;
+        }
+        h2, h3 { font-size: 1.1rem; margin: 0; }
+        p { margin: 0.4rem 0 0; color: var(--muted); max-width: 82ch; }
+        .top, .row, .choice {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.6rem;
+        }
+        .top { justify-content: space-between; }
+        .row { gap: 0.4rem; }
+        .label, small, button, select, .values, #coordinates {
+            font: 600 0.86rem/1.4 ui-monospace, monospace;
+        }
+        .label { text-transform: uppercase; letter-spacing: 0.07em; color: var(--cool); }
+        small { color: var(--muted); }
+        button, select, input { max-width: 100%; min-height: 44px; cursor: pointer; }
+        button, select {
+            background: transparent;
+            color: inherit;
+            border: 1px solid #879f9b;
+            border-radius: 5px;
+            padding: 0.5rem 0.7rem;
+        }
+        button:hover, select:hover { border-color: var(--ink); }
+        button[aria-pressed="true"] { background: var(--ink); color: white; border-color: var(--ink); }
+        :focus-visible { outline: 3px solid var(--hot); outline-offset: 3px; }
+        #branches {
+            display: grid;
+            grid-template-columns: repeat(15, minmax(0, 1fr));
+            gap: 6px;
+            margin: 0.8rem 0;
+        }
+        #branches button { padding: 0.4rem 0; }
+        #branches button[aria-pressed="true"] {
+            background: var(--cool);
+            border-color: var(--cool);
+            text-decoration: underline;
+            text-underline-offset: 4px;
+        }
+        #presets { gap: 6px; }
+        #rules, figcaption p, .hint, footer { font-size: 0.93rem; }
+        #rules { max-width: 100%; margin-top: 0.6rem; }
+        #verdict { border-left: 4px solid; padding-left: 0.7rem; font-weight: 650; margin-top: 0.8rem; }
+        #reference { display: block; margin-top: 0.3rem; }
+        #checkpoint-warning { font-weight: 650; }
+        .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem; }
+        figure { margin: 0; min-width: 0; }
+        figcaption { border-bottom: 1px solid var(--line); padding-bottom: 0.65rem; }
+        .metric { font: normal 2.4rem/1.15 Georgia, serif; letter-spacing: -0.04em; }
+        .pass { color: var(--cool); }
+        .miss, [role="alert"] { color: var(--hot); }
+        canvas { width: 100%; height: clamp(215px, 21vw, 260px); display: block; cursor: crosshair; }
+        #example { padding: 1rem 1.2rem; background: #edf1eb; }
+        #sample { width: 13rem; accent-color: var(--cool); margin: 0; }
+        #example figure { margin-top: 0.9rem; }
+        #example figcaption { border: 0; padding: 0; font-weight: 600; }
+        #example svg { display: block; width: 100%; height: 68px; }
+        .values { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; }
+        .values strong { color: var(--cool); }
+        .values span { color: var(--hot); }
+        details { margin: 0.6rem 0 1.2rem; }
+        summary { cursor: pointer; font-weight: 650; padding: 0.5rem 0; }
+        code { overflow-wrap: anywhere; }
+        table { border-collapse: collapse; text-align: right; width: min(100%, 44rem); margin-top: 1rem; }
+        caption { text-align: left; font-weight: bold; }
+        th, td { border-bottom: 1px solid var(--line); padding: 0.35rem; }
+        th:first-child { text-align: left; }
+        #source label { display: block; font-weight: 600; margin: 1rem 0 0.5rem; }
+        @media (max-width: 860px) {
+            #branches { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+            .row button { flex-grow: 1; }
+            .columns { gap: 1.3rem; }
+        }
+        @media (max-width: 720px) {
+            main { margin: 0.7rem auto; width: 92%; }
+            .columns { grid-template-columns: 1fr; }
+            #example { padding: 0.8rem; }
+            .label, small { font-size: 0.78rem; }
+            .metric { font-size: 2rem; }
+            #sample { width: 100%; }
+            .choice { width: 100%; justify-content: space-between; }
+            th, td { font-size: 0.8rem; padding: 0.3rem 0.15rem; }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <header>
+        <div class="top">
+            <span class="label">KAN · Gaussian wave</span>
+            <small>2 inputs / 15 branches / 1 output</small>
+        </div>
+        <h1>The missing branches</h1>
+        <p>Move <i>y</i> away from zero and <i>sin(x) exp(−y²)</i> shrinks in magnitude. Flip the sign of <i>y</i> and nothing changes. Can the same branches get both moves right?</p>
+    </header>
+
+    <!-- load model -->
+    <section id="source">
+        <h2>Use the exported network</h2>
+        <p>Open the Gaussian wave from this checkout. The analysis runs in your browser; the file is not uploaded.</p>
+        <label for="model">Choose web/data/model_2d.json</label>
+        <input id="model" type="file" accept=".json,application/json">
+        <p id="problem" role="alert"></p>
+        <p>Or make a portable copy from the repository root:<br>
+            <code>node docs/cancellation/experiment.cjs --html &gt; cancellation.html</code></p>
+    </section>
+    <script src="../../web/js/model-forward.js"></script>
+    <script src="study.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const picker = document.getElementById('model');
+            const problem = document.getElementById('problem');
+            async function load(file) {
+                picker.disabled = true;
+                problem.textContent = '';
+                try {
+                    const bytes = await file.arrayBuffer();
+                    const digest = await crypto.subtle.digest('SHA-256', bytes);
+                    const sha = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
+                    const model = JSON.parse(new TextDecoder().decode(bytes));
+                    const data = runStudy(model, KANForward, sha);
+                    document.getElementById('source').hidden = true;
+                    start(data);
+                } catch (error) {
+                    problem.textContent = `Could not read the Gaussian wave. ${error.message}`;
+                    picker.disabled = false;
+                }
+            }
+            picker.onchange = () => { if (picker.files.length) load(picker.files[0]); };
+            if (location.protocol !== 'file:') {
+                picker.disabled = true;
+                fetch('../../web/data/model_2d.json').then(response => {
+                    if (response.ok) return load(response);
+                    picker.disabled = false;
+                }, () => { picker.disabled = false; });
+            }
+        });
+    </script>
+    <!-- end model -->
+
+    <noscript>JavaScript is required to compare branch subsets.</noscript>
+    <div id="experiment" hidden>
+        <p id="checkpoint-warning" class="miss" hidden></p>
+        <section aria-labelledby="count">
+            <div class="top">
+                <h2 id="count">Patch the new y into selected branches</h2>
+                <label class="choice">Score on
+                    <select id="split">
+                        <option value="discovery">Discovery · 64 pairs</option>
+                        <option value="test">Test · 256 pairs</option>
+                    </select>
+                </label>
+            </div>
+            <div id="branches" role="group" aria-label="Toggle hidden branches, indexed from zero"></div>
+            <div class="row" id="presets" role="group" aria-label="Discovery presets" aria-describedby="rules"></div>
+            <p id="rules">Only patched branches receive the new <i>y</i>. On discovery, <b>Best</b> minimizes treatment error at that size. <b>Joint</b> minimizes it among the smallest sets passing both limits.</p>
+            <div id="verdict" role="status">
+                <div id="subset"></div>
+                <small id="reference"></small>
+            </div>
+        </section>
+        <section class="columns" aria-label="Responses across the selected split">
+            <figure>
+                <figcaption>
+                    <div class="top">
+                        <h2>01 · Treatment error</h2>
+                        <span class="metric" id="error"></span>
+                    </div>
+                    <small id="error-goal"></small>
+                    <p>Move <i>y</i> from 0 to <i>t</i>. A perfect match follows the diagonal.</p>
+                </figcaption>
+                <canvas id="signal" role="img" aria-label="Patched versus full treatment change" aria-describedby="error-goal inspect"></canvas>
+            </figure>
+            <figure>
+                <figcaption>
+                    <div class="top">
+                        <h2>02 · Sign leakage</h2>
+                        <span class="metric" id="leakage"></span>
+                    </div>
+                    <small id="leakage-goal"></small>
+                    <p>Move <i>y</i> from −<i>t</i>/2 to +<i>t</i>/2. The target change is zero.</p>
+                </figcaption>
+                <canvas id="null" role="img" aria-label="Patched sign-flip change versus full treatment change" aria-describedby="leakage-goal inspect"></canvas>
+            </figure>
+        </section>
+        <section id="example" aria-labelledby="trace-title">
+            <div class="top">
+                <h2 id="trace-title">Where does the rest go?</h2>
+                <label class="choice" for="sample">Trace a dot
+                    <input id="sample" type="range" min="1" step="1" value="1" aria-describedby="inspect">
+                </label>
+                <span id="coordinates"></span>
+            </div>
+            <p id="inspect" class="hint">Click either plot or move the slider. Each dot is one sign of <i>x</i>. Follow the solid line from zero, then the dashed line for the remaining branches. A turn back toward zero means cancellation.</p>
+            <div class="columns">
+                <figure>
+                    <figcaption id="move"></figcaption>
+                    <svg id="treatment-path" aria-hidden="true"></svg>
+                    <div id="treatment-sum" class="values"></div>
+                </figure>
+                <figure>
+                    <figcaption id="flip"></figcaption>
+                    <svg id="control-path" aria-hidden="true"></svg>
+                    <div id="control-sum" class="values"></div>
+                </figure>
+            </div>
+        </section>
+        <footer>
+            <h2>Keep the patch fixed when switching splits.</h2>
+            <p>Compare <b>Best 7</b> with <b id="joint"></b> on discovery, then switch to test. The search over sizes followed inspection of the triple’s test result. That extension and any further choices using test dots are exploratory.</p>
+            <details>
+                <summary>How the scores and controls work</summary>
+                <p>Each draw gives two observations, +<i>x</i> and −<i>x</i>, at the same step <i>t</i>. The charts share axes. The horizontal value is the full treatment change in both. The lines are goals, not fits.</p>
+                <p>Sum the selected output-edge differences for each observation. Other branches keep their original values. Treatment error is the root mean square (RMS) of the discrepancy from the full treatment. Leakage is the RMS of the patched flip itself. Both divide by the full treatment RMS on the displayed split.</p>
+                <p id="checks"></p>
+                <p>With <b>None</b> the output never moves: 100% treatment error and zero leakage. <b>All</b> reproduces the network, not necessarily the target. Limits are diagnostic choices, not significance tests.</p>
+            </details>
+            <details>
+                <summary id="counts"></summary>
+                <p>Counts are for discovery only. “Both” requires passing treatment and sign leakage together. The original triple search used only treatment error.</p>
+                <table>
+                    <caption>Discovery subsets by number of patched branches</caption>
+                    <thead><tr><th scope="col">Size</th><th scope="col">Subsets</th><th scope="col">Treatment</th><th scope="col">Both</th></tr></thead>
+                    <tbody id="levels"></tbody>
+                </table>
+            </details>
+            <small>One exported network · SHA-256 <code id="digest"></code></small>
+        </footer>
+    </div>
+</main>
+<script>
+    'use strict';
+    const el = id => document.getElementById(id);
+    const record = el('record');
+    if (record) start(JSON.parse(record.textContent));
+
+    function start(data) {
+        const { result } = data;
+        const { frontier, wider, searched } = result.exploratory;
+        const { limits } = result;
+        const all = frontier.at(-1).best.ids;
+        const joint = `Joint ${wider.ids.length}`;
+        const sets = [
+            ['Best 3', result.selectedZeroBased],
+            ['Best 5', frontier[5].best.ids],
+            ['Best 7', frontier[7].best.ids],
+            [joint, wider.ids],
+            ['All', all],
+            ['None', []],
+        ];
+        const pct = (n, places = 2) => (100 * n).toFixed(places) + '%';
+        const signed = n => (n > 0 ? '+' : '') + n.toFixed(4);
+        const number = n => n.toLocaleString('en-US');
+        const styles = getComputedStyle(document.documentElement);
+        const color = name => styles.getPropertyValue('--' + name).trim();
+        const sample = el('sample');
+        const split = el('split');
+        let active = new Set(result.selectedZeroBased);
+        let rows, limit;
+        const points = { signal: [], null: [] };
+
+        el('experiment').hidden = false;
+        el('digest').textContent = result.sha256;
+        if (result.sha256 !== '2d188efc5701575f3d55d151000c2c00843801fde67c0a476edd6fa3a21c1e90') {
+            el('checkpoint-warning').hidden = false;
+            el('checkpoint-warning').textContent = `Noncanonical checkpoint · SHA-256 ${result.sha256.slice(0, 12)}… differs from the bundled Gaussian wave.`;
+        }
+        el('joint').textContent = joint;
+        const chosen = frontier[wider.ids.length];
+        el('counts').textContent = `${number(searched)} discovery subsets · ${chosen.passing} of ${number(chosen.total)} pass both at size ${chosen.size}`;
+        for (const level of frontier) {
+            const row = el('levels').insertRow();
+            const heading = document.createElement('th');
+            heading.scope = 'row';
+            heading.textContent = level.size;
+            row.append(heading);
+            for (const field of ['total', 'treatmentPassing', 'passing']) {
+                row.insertCell().textContent = number(level[field]);
+            }
+        }
+
+        function button(group, label, click) {
+            const b = document.createElement('button');
+            b.textContent = label;
+            b.onclick = click;
+            el(group).append(b);
+            return b;
+        }
+        const controls = all.map(i => button('branches', String(i).padStart(2, '0'), () => {
+            if (active.has(i)) active.delete(i);
+            else active.add(i);
+            render();
+        }));
+        const presets = sets.map(([label, ids]) => button('presets', label, () => {
+            active = new Set(ids);
+            render();
+        }));
+
+        function plot(id, index) {
+            const canvas = el(id);
+            const ctx = canvas.getContext('2d');
+            const w = canvas.clientWidth, h = canvas.clientHeight;
+            canvas.width = w * devicePixelRatio;
+            canvas.height = h * devicePixelRatio;
+            ctx.scale(devicePixelRatio, devicePixelRatio);
+            const x = v => 50 + (w - 65) * (0.5 + v / (2 * limit));
+            const y = v => 12 + (h - 55) * (0.5 - v / (2 * limit));
+            const treatment = id === 'signal';
+            ctx.strokeStyle = color('line');
+            ctx.fillStyle = color('muted');
+            ctx.font = '12px system-ui';
+            for (const v of [-1, 0, 1]) {
+                ctx.beginPath();
+                ctx.moveTo(x(v), y(-limit));
+                ctx.lineTo(x(v), y(limit));
+                ctx.moveTo(x(-limit), y(v));
+                ctx.lineTo(x(limit), y(v));
+                ctx.stroke();
+                ctx.textAlign = 'right';
+                ctx.fillText(v, 42, y(v) + 4);
+                ctx.textAlign = 'center';
+                ctx.fillText(v, x(v), h - 26);
+            }
+            ctx.fillText('Full treatment change', x(0), h - 6);
+            ctx.save();
+            ctx.translate(14, y(0));
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillText(treatment ? 'Patched treatment' : 'Patched flip', 0, 0);
+            ctx.restore();
+            ctx.strokeStyle = color('ink');
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(x(-limit), y(treatment ? -limit : 0));
+            ctx.lineTo(x(limit), y(treatment ? limit : 0));
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = color(treatment ? 'cool' : 'hot');
+            ctx.globalAlpha = 0.6;
+            const values = points[id];
+            for (let i = 0; i < rows.length; i++) {
+                ctx.beginPath();
+                ctx.arc(x(rows[i].signal.full), y(values[i]), 2.2, 0, 2 * Math.PI);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+            ctx.beginPath();
+            ctx.arc(x(rows[index].signal.full), y(values[index]), 6, 0, 2 * Math.PI);
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = color('paper');
+            ctx.stroke();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = color('ink');
+            ctx.stroke();
+            canvas.onclick = event => {
+                let nearest = 0, distance = Infinity;
+                for (let i = 0; i < rows.length; i++) {
+                    const d = (x(rows[i].signal.full) - event.offsetX) ** 2 + (y(values[i]) - event.offsetY) ** 2;
+                    if (d < distance) {
+                        nearest = i;
+                        distance = d;
+                    }
+                }
+                sample.value = nearest + 1;
+                trace();
+            };
+        }
+
+        function ledger(id, patched, full, scale) {
+            // Offset the two legs vertically so an exact reversal stays visible.
+            const svg = el(id + '-path');
+            const zero = svg.clientWidth / 2;
+            const x = v => zero + (zero - 9) * v / scale;
+            const p = x(patched), f = x(full);
+            svg.innerHTML = `
+                <path d="M${zero} 2V65" stroke="var(--muted)"/>
+                <path d="M${zero} 16H${p}" stroke="var(--cool)" stroke-width="4"/>
+                <circle cx="${p}" cy="16" r="5" fill="var(--cool)"/>
+                <path d="M${p} 22V50H${f}" stroke="var(--hot)" stroke-width="3" stroke-dasharray="5 3" fill="none"/>
+                <circle cx="${f}" cy="50" r="5" fill="var(--ink)"/>`;
+            el(id + '-sum').innerHTML = `<strong>Patch ${signed(patched)}</strong>
+                <span>Rest ${signed(full - patched)}</span><b>Full ${signed(full)}</b>`;
+        }
+
+        function trace() {
+            const i = sample.valueAsNumber - 1;
+            const { x, t, signal, null: flip } = rows[i];
+            const a = points.signal[i], b = points.null[i];
+            const scale = Math.max(Math.abs(a), Math.abs(b), Math.abs(signal.full), Math.abs(flip.full));
+            const coordinates = `x = ${signed(x)} · t = ${t.toFixed(4)}`;
+            el('coordinates').textContent = coordinates;
+            el('move').textContent = `Treatment · y: 0 → ${t.toFixed(4)}`;
+            el('flip').textContent = `Sign flip · y: ${signed(-t / 2)} → ${signed(t / 2)}`;
+            ledger('treatment', a, signal.full, scale);
+            ledger('control', b, flip.full, scale);
+            sample.setAttribute('aria-valuetext', `Dot ${i + 1} of ${rows.length}, ${coordinates}. Treatment: ${el('treatment-sum').textContent}. Sign flip: ${el('control-sum').textContent}.`);
+            plot('signal', i);
+            plot('null', i);
+        }
+
+        function comparison(value, cap) {
+            const pass = value <= cap;
+            const digits = value !== cap && pct(value) === pct(cap) ? 5 : 2;
+            const score = pct(value, digits);
+            const bound = pct(cap, digits);
+            const gap = value !== cap && score === bound
+                ? ` · ${Math.abs((value - cap) * 100).toPrecision(3)} percentage points ${pass ? 'below' : 'above'} limit` : '';
+            return { pass, score, bound, gap };
+        }
+
+        function showScore(id, value, cap, note) {
+            const { pass, score, bound, gap } = comparison(value, cap);
+            el(id).textContent = score;
+            el(id).className = 'metric ' + (pass ? 'pass' : 'miss');
+            el(id + '-goal').textContent = `${pass ? 'Pass' : 'Miss'} · limit ${bound} ${note}${gap}`;
+            return pass;
+        }
+
+        function render() {
+            const key = split.value;
+            rows = data[key];
+            const metric = result[key];
+            sample.max = rows.length;
+            controls.forEach((b, i) => b.setAttribute('aria-pressed', active.has(i)));
+            presets.forEach((b, i) => {
+                const ids = sets[i][1];
+                b.setAttribute('aria-pressed', ids.length === active.size && ids.every(j => active.has(j)));
+            });
+            el('count').textContent = `${active.size} of ${all.length} branches patched`;
+            const ids = all.filter(j => active.has(j));
+            let error = 0, leak = 0;
+            limit = 1.08;
+            for (let i = 0; i < rows.length; i++) {
+                const { signal, null: flip } = rows[i];
+                let a = 0, b = 0;
+                for (const j of ids) {
+                    a += signal.terms[j];
+                    b += flip.terms[j];
+                }
+                points.signal[i] = a;
+                points.null[i] = b;
+                error += (a - signal.full) ** 2;
+                leak += b ** 2;
+                limit = Math.max(limit, Math.abs(a) * 1.08, Math.abs(b) * 1.08, Math.abs(signal.full) * 1.08);
+            }
+            error = Math.sqrt(error / rows.length) / metric.signalRMS;
+            leak = Math.sqrt(leak / rows.length) / metric.signalRMS;
+            const treatmentOK = showScore('error', error, limits.treatment, 'of full treatment RMS');
+            const flipOK = showScore('leakage', leak, metric.leakageLimit, `(full + ${limits.extraLeakage * 100} points)`);
+            const verdict = treatmentOK && flipOK ? 'Subset meets both limits.' :
+                !treatmentOK && !flipOK ? 'Subset misses both limits.' :
+                treatmentOK ? 'Matches treatment within tolerance, but leaks on the sign flip.' :
+                'Within the sign limit, but misses treatment.';
+            el('subset').textContent = `${key === 'test' ? 'Test' : 'Discovery'} · ${verdict}`;
+            el('verdict').className = treatmentOK && flipOK && metric.referencePass ? 'pass' : 'miss';
+            el('reference').className = metric.referencePass ? '' : 'miss';
+            const target = comparison(metric.fullErrorVsLaw, limits.reference);
+            const flip = comparison(metric.fullNull, limits.reference);
+            el('reference').textContent = `Reference model ${metric.referencePass ? 'passed' : 'failed'}: target-change error ${target.score}${target.gap}, sign leakage ${flip.score}${flip.gap} (limit ${pct(limits.reference)} each).`;
+            el('checks').textContent = `Full treatment RMS on this split: ${metric.signalRMS.toFixed(4)}.`;
+            trace();
+        }
+        sample.oninput = trace;
+        split.onchange = () => { sample.value = 1; render(); };
+        render();
+        new ResizeObserver(trace).observe(el('signal'));
+    }
+</script>
+</body>
+</html>

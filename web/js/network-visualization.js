@@ -1,42 +1,31 @@
 // network visualization module
 class NetworkVisualization {
-    constructor() {
-        this.svg = null;
-        this.width = 0;
-        this.height = 0;
+    constructor(rememberEdge) {
+        this.rememberEdge = rememberEdge;
+        this.svg = d3.select('#network-svg');
+        new ResizeObserver(([{ target }]) => {
+            const { width, height } = target.viewBox.baseVal;
+            if (target.clientWidth !== width || target.clientHeight !== height) this.positionNetwork();
+        }).observe(this.svg.node());
         this.nodes = [];
         this.edges = [];
         this.animation = null;
         this.selectedEdge = null;
     }
 
-    render(model) {
-        console.log('rendering network visualization...');
+    render(model, selection) {
         this.stopAnimation();
         this.model = model;
-        this.selectedEdge = null;
-        document.getElementById('network-selection').textContent = '';
-        document.getElementById('edge-details').innerHTML = '<h3>edge function</h3><p>select an edge to see its full sampled function</p>';
-        document.getElementById('layer-info').textContent = 'select a node to see details';
+        document.getElementById('layer-info').textContent = '';
 
-        // clear previous
-        d3.select('#network-svg').selectAll('*').remove();
-
-        // setup svg
-        this.svg = d3.select('#network-svg');
-        const rect = this.svg.node().getBoundingClientRect();
-        this.width = rect.width;
-        this.height = rect.height;
-        this.svg.attr('viewBox', `0 0 ${this.width} ${this.height}`);
-
-        // create network layout
+        this.svg.selectAll('*').remove();
         this.createNetworkLayout(model);
-
-        // draw network
         this.drawNetwork();
+        this.positionNetwork();
         this.setupSelectionControls();
-
-        console.log('network visualization complete');
+        this.selectEdge(selection && this.edges.find(edge =>
+            edge.layerIdx === selection.layer && edge.sourceIdx === selection.input && edge.targetIdx === selection.output
+        ));
     }
     setupSelectionControls() {
         const nodeSelect = document.getElementById('network-node-select');
@@ -49,12 +38,8 @@ class NetworkVisualization {
         this.edges.forEach(edge => {
             edgeSelect.add(new Option(`layer ${edge.layerIdx + 1}, input ${edge.sourceIdx} → output ${edge.targetIdx}`, String(edge.id)));
         });
-        nodeSelect.onchange = () => {
-            if (nodeSelect.value !== '') this.selectNode(this.nodes[Number(nodeSelect.value)]);
-        };
-        edgeSelect.onchange = () => {
-            if (edgeSelect.value !== '') this.selectEdge(this.edges[Number(edgeSelect.value)]);
-        };
+        nodeSelect.onchange = () => this.selectNode(nodeSelect.value === '' ? null : this.nodes[Number(nodeSelect.value)]);
+        edgeSelect.onchange = () => this.selectEdge(edgeSelect.value === '' ? null : this.edges[Number(edgeSelect.value)]);
     }
 
     // Node layer L is the output of edge layer L, matching the h{L}_i labels and inference tables.
@@ -68,26 +53,21 @@ class NetworkVisualization {
 
         const architecture = model.metadata.architecture;
         const layerCount = architecture.length;
-        const maxNodesInLayer = Math.max(...architecture);
-
-        // calculate positions
-        const layerWidth = this.width / (layerCount + 1);
-        const nodeRadius = Math.min(25, this.height / (maxNodesInLayer * 3));
 
         // create nodes
         let nodeId = 0;
         for (let layerIdx = 0; layerIdx < layerCount; layerIdx++) {
             const nodeCount = architecture[layerIdx];
-            const layerHeight = this.height / (nodeCount + 1);
+            this.svg.append('text')
+                .attr('class', 'layer-label')
+                .attr('y', 24)
+                .attr('text-anchor', 'middle');
 
             for (let nodeIdx = 0; nodeIdx < nodeCount; nodeIdx++) {
                 this.nodes.push({
                     id: nodeId++,
                     layer: layerIdx,
                     index: nodeIdx,
-                    x: layerWidth * (layerIdx + 1),
-                    y: layerHeight * (nodeIdx + 1),
-                    radius: nodeRadius,
                     type: layerIdx === 0 ? 'input' :
                         layerIdx === layerCount - 1 ? 'output' : 'hidden'
                 });
@@ -122,209 +102,96 @@ class NetworkVisualization {
     }
 
     drawNetwork() {
-        // Create gradient definitions for nodes
-        const defs = this.svg.append('defs');
-
-        // Input node gradient
-        const inputGradient = defs.append('linearGradient')
-            .attr('id', 'inputGradient')
-            .attr('x1', '0%').attr('y1', '0%')
-            .attr('x2', '100%').attr('y2', '100%');
-        inputGradient.append('stop').attr('offset', '0%').attr('stop-color', '#ff6b6b');
-        inputGradient.append('stop').attr('offset', '100%').attr('stop-color', '#ee5a5a');
-
-        // Hidden node gradient
-        const hiddenGradient = defs.append('linearGradient')
-            .attr('id', 'hiddenGradient')
-            .attr('x1', '0%').attr('y1', '0%')
-            .attr('x2', '100%').attr('y2', '100%');
-        hiddenGradient.append('stop').attr('offset', '0%').attr('stop-color', '#4ecdc4');
-        hiddenGradient.append('stop').attr('offset', '100%').attr('stop-color', '#3db8b0');
-
-        // Output node gradient
-        const outputGradient = defs.append('linearGradient')
-            .attr('id', 'outputGradient')
-            .attr('x1', '0%').attr('y1', '0%')
-            .attr('x2', '100%').attr('y2', '100%');
-        outputGradient.append('stop').attr('offset', '0%').attr('stop-color', '#667eea');
-        outputGradient.append('stop').attr('offset', '100%').attr('stop-color', '#764ba2');
-
-        // Glow filter for hover effects
-        const glowFilter = defs.append('filter')
-            .attr('id', 'glow')
-            .attr('x', '-50%').attr('y', '-50%')
-            .attr('width', '200%').attr('height', '200%');
-        glowFilter.append('feGaussianBlur').attr('stdDeviation', '3').attr('result', 'coloredBlur');
-        const feMerge = glowFilter.append('feMerge');
-        feMerge.append('feMergeNode').attr('in', 'coloredBlur');
-        feMerge.append('feMergeNode').attr('in', 'SourceGraphic');
-
         // Calculate weight scale
         const maxWeight = Math.max(...this.edges.map(e => e.weight), 0.1);
         const weightScale = d3.scaleLinear().domain([0, maxWeight]).range([0.3, 1]);
         const widthScale = d3.scaleLinear().domain([0, maxWeight]).range([1, 4]);
 
-        // Create edge lines with improved styling
-        const edges = this.svg.selectAll('.edge')
+        this.svg.selectAll('.edge')
             .data(this.edges)
             .enter()
             .append('line')
             .attr('class', 'edge')
-            .attr('x1', d => d.source.x)
-            .attr('y1', d => d.source.y)
-            .attr('x2', d => d.target.x)
-            .attr('y2', d => d.target.y)
-            .attr('stroke', '#b0b0b0')
+            .attr('stroke', '#8294b1')
             .attr('stroke-width', d => widthScale(d.weight))
             .attr('opacity', d => weightScale(d.weight))
             .attr('stroke-linecap', 'round')
-            .on('click', (event, d) => this.selectEdge(d))
-            .on('mouseover', (event, d) => this.highlightEdge(d))
-            .on('mouseout', () => this.unhighlightEdges());
+            .on('click', (event, d) => this.selectEdge(d));
 
-        // Create nodes with gradient fills
         const nodeGroups = this.svg.selectAll('.node-group')
             .data(this.nodes)
             .enter()
             .append('g')
-            .attr('class', 'node-group')
-            .attr('transform', d => `translate(${d.x}, ${d.y})`);
+            .attr('class', 'node-group');
 
-        // Node shadow
-        nodeGroups.append('circle')
-            .attr('class', 'node-shadow')
-            .attr('r', d => d.radius + 2)
-            .attr('fill', 'rgba(0,0,0,0.1)')
-            .attr('transform', 'translate(2, 2)');
-
-        // Node circles with gradients
+        nodeGroups.append('title').text(d => this.nodeName(d));
         nodeGroups.append('circle')
             .attr('class', d => `node node-${d.type}`)
-            .attr('r', d => d.radius)
-            .attr('fill', d => {
-                if (d.type === 'input') return 'url(#inputGradient)';
-                if (d.type === 'output') return 'url(#outputGradient)';
-                return 'url(#hiddenGradient)';
-            })
-            .attr('stroke', d => {
-                if (d.type === 'input') return '#e55555';
-                if (d.type === 'output') return '#5a67d8';
-                return '#45b7b8';
-            })
-            .attr('stroke-width', 3)
-            .style('cursor', 'pointer')
-            .on('click', (event, d) => this.selectNode(d))
-            .on('mouseover', function (event, d) {
-                d3.select(this)
-                    .transition().duration(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200)
-                    .attr('r', d.radius * 1.15)
-                    .attr('filter', 'url(#glow)');
-            })
-            .on('mouseout', function (event, d) {
-                d3.select(this)
-                    .transition().duration(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200)
-                    .attr('r', d.radius)
-                    .attr('filter', null);
-            });
+            .on('click', (event, d) => this.selectNode(d));
 
-        // Node labels with better styling
         nodeGroups.append('text')
             .attr('class', 'node-label')
-            .attr('dy', 4)
-            .attr('fill', '#333')
-            .attr('font-size', '11px')
-            .attr('font-weight', '700')
+            .attr('dy', '0.35em')
             .attr('text-anchor', 'middle')
             .attr('pointer-events', 'none')
-            .text((d, i) => {
-                if (d.type === 'input') return `x${d.index}`;
-                if (d.type === 'output') return `y${d.index}`;
-                return `h${d.layer}_${d.index}`;
-            });
+            .text(d => d.index);
+    }
+
+    // Resize the existing marks, not the model, menus or selection.
+    positionNetwork() {
+        const { clientWidth: width, clientHeight: height } = this.svg.node();
+        if (!width || !height) return;
+        this.svg.attr('viewBox', `0 0 ${width} ${height}`);
+        const { architecture } = this.model.metadata;
+        const layerWidth = width / architecture.length;
+        const layerX = i => layerWidth * (i + 0.5);
+        const radius = Math.min(20, layerWidth * 0.27, (height - 32) / ((Math.max(...architecture) + 1) * 3));
+        this.svg.selectAll('.layer-label')
+            .attr('x', (_, i) => layerX(i))
+            .text((_, i) => i === 0 ? 'Input' : i === architecture.length - 1 ? 'Output' :
+                layerWidth < 80 ? `H${i}` : `Hidden ${i}`);
+        for (const node of this.nodes) {
+            node.x = layerX(node.layer);
+            node.y = 32 + (height - 32) * (node.index + 1) / (architecture[node.layer] + 1);
+        }
+        this.svg.selectAll('.node-group').attr('transform', d => `translate(${d.x}, ${d.y})`);
+        this.svg.selectAll('.node').attr('r', radius);
+        this.svg.selectAll('.node-label').attr('font-size', Math.min(13, radius * 1.2));
+        this.svg.selectAll('.edge')
+            .attr('x1', d => d.source.x)
+            .attr('y1', d => d.source.y)
+            .attr('x2', d => d.target.x)
+            .attr('y2', d => d.target.y);
+        if (this.animation) this.startAnimation();
     }
 
     selectEdge(edge) {
         this.selectedEdge = edge;
-        document.getElementById('network-edge-select').value = String(edge.id);
-        document.getElementById('network-selection').textContent =
-            `Edge: layer ${edge.layerIdx + 1}, input ${edge.sourceIdx} to output ${edge.targetIdx}. Sampled full-edge RMS ${edge.weight.toFixed(4)}.`;
-
-        // highlight selected edge
-        this.svg.selectAll('.edge').classed('selected', false);
-        this.svg.selectAll('.edge')
-            .filter(d => d.id === edge.id)
-            .classed('selected', true);
-
-        // show edge details
-        this.showEdgeDetails(edge);
-
-        console.log('selected edge:', edge);
+        this.rememberEdge(edge && { layer: edge.layerIdx, input: edge.sourceIdx, output: edge.targetIdx });
+        document.getElementById('network-edge-select').value = edge ? String(edge.id) : '';
+        document.getElementById('edge-details').hidden = !edge;
+        this.svg.selectAll('.edge').classed('selected', d => d === edge);
+        this.svg.selectAll('.node').classed('endpoint', d => edge && (d === edge.source || d === edge.target));
+        const status = document.getElementById('network-selection');
+        if (!edge) {
+            status.textContent = 'Choose an edge to preview its function.';
+            return;
+        }
+        status.textContent = `Edge: layer ${edge.layerIdx + 1}, input ${edge.sourceIdx} to output ${edge.targetIdx}. Sampled full-edge RMS ${edge.weight.toFixed(4)}.`;
+        const data = Utils.edgeSamples(this.model.layers[edge.layerIdx], edge.sourceIdx, edge.targetIdx);
+        this.plotEdgeSpline(data);
     }
 
     selectNode(node) {
-        document.getElementById('network-node-select').value = String(node.id);
-        this.svg.selectAll('.node').classed('selected', d => d.id === node.id);
-        this.highlightNode(node);
-        document.getElementById('network-selection').textContent =
-            `Node: ${this.nodeName(node)}.`;
-        // show node details
-        this.showNodeDetails(node);
-
-        console.log('selected node:', node);
+        document.getElementById('network-node-select').value = node ? String(node.id) : '';
+        this.svg.selectAll('.node').classed('selected', d => d === node);
+        this.svg.selectAll('.edge').classed('connected', d => node && (d.source === node || d.target === node));
+        document.getElementById('network-selection').textContent = node ? `Node: ${this.nodeName(node)}.` : '';
+        document.getElementById('layer-info').textContent = node ?
+            `${node.type} · layer: ${node.layer || 'input'} · index: ${node.index}` : '';
     }
 
-    highlightEdge(edge) {
-        this.svg.selectAll('.edge')
-            .filter(d => d.id === edge.id)
-            .classed('highlighted', true);
-    }
-
-    unhighlightEdges() {
-        this.svg.selectAll('.edge').classed('highlighted', false);
-    }
-
-    highlightNode(node) {
-        // highlight connected edges
-        this.svg.selectAll('.edge')
-            .classed('connected', d =>
-                d.source.id === node.id || d.target.id === node.id
-            );
-    }
-
-    unhighlightNodes() {
-        this.svg.selectAll('.edge').classed('connected', false);
-    }
-
-    showEdgeDetails(edge) {
-        const detailsDiv = document.getElementById('edge-details');
-
-        const data = this.getSplineDataForEdge(edge);
-        detailsDiv.innerHTML = `
-            <h3>Gaussian RBF edge function</h3>
-            <p><strong>connection:</strong> layer ${edge.layerIdx + 1}, input ${edge.sourceIdx} → output ${edge.targetIdx}</p>
-            <p><strong>sampled full-edge RMS:</strong> ${edge.weight.toFixed(4)}</p>
-            <p>${data.y_values.length} samples on [${Math.min(...data.x_values).toFixed(2)}, ${Math.max(...data.x_values).toFixed(2)}], including the scaled base activation and RBF branch.</p>
-            <div id="edge-spline-plot" role="img" aria-label="Selected full sampled edge function"></div>
-        `;
-        this.plotEdgeSpline(data, 'edge-spline-plot');
-    }
-
-    showNodeDetails(node) {
-        const detailsDiv = document.getElementById('layer-info');
-
-        detailsDiv.innerHTML = `
-            <h3>node details</h3>
-            <p><strong>type:</strong> ${node.type}</p>
-            <p><strong>layer:</strong> ${node.layer === 0 ? 'input' : node.layer}</p>
-            <p><strong>index:</strong> ${node.index}</p>
-        `;
-    }
-
-    getSplineDataForEdge(edge) {
-        return Utils.edgeSamples(this.model.layers[edge.layerIdx], edge.sourceIdx, edge.targetIdx);
-    }
-
-    plotEdgeSpline(data, containerId) {
+    plotEdgeSpline(data) {
         const trace = {
             x: data.x_values,
             y: data.y_values,
@@ -345,7 +212,8 @@ class NetworkVisualization {
             height: 200
         };
 
-        Plotly.newPlot(containerId, [trace], layout, {
+        // A hidden preview misses Plotly's resize events. Measure it afresh when shown.
+        Plotly.newPlot('edge-spline-plot', [trace], layout, {
             displayModeBar: false,
             responsive: true
         });

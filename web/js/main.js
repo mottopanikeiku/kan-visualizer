@@ -2,36 +2,25 @@
 class KANVisualizer {
     constructor() {
         this.currentModel = null;
-        this.currentModelName = 'model_1d';
+        this.currentModelName = null;
+        this.requestId = 0;
         this.currentMode = 'network';
         this.datasets = null;
         this.motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
         
-        this.networkViz = new NetworkVisualization();
-        this.splineViz = new SplineVisualization();
+        const rememberEdge = edge => { this.selectedEdge = edge; };
+        this.networkViz = new NetworkVisualization(rememberEdge);
+        this.splineViz = new SplineVisualization(rememberEdge);
         this.inferenceEngine = new InferenceEngine();
         this.trainingViz = new TrainingVisualization();
         
-        this.init();
-    }
-    
-    async init() {
-        console.log('initializing kan visualizer...');
-        
-        // setup event listeners
         this.setupEventListeners();
-        
-        if (await this.loadData()) {
-            console.log('kan visualizer ready!');
-        }
+        this.loadData();
     }
     
     setupEventListeners() {
-        // model selection
-        document.getElementById('model-select').addEventListener('change', (e) => {
-            this.currentModelName = e.target.value;
-            this.loadModel();
-        });
+        document.getElementById('model-select').addEventListener('change', e => this.loadModel(e.target.value));
+        document.querySelector('#loading-overlay button').addEventListener('click', () => location.reload());
         
         // visualization mode
         document.getElementById('visualization-mode').addEventListener('change', (e) => {
@@ -43,19 +32,15 @@ class KANVisualizer {
         document.getElementById('play-button').addEventListener('click', () => {
             this.playAnimation();
         });
-        document.querySelectorAll('.guide-steps button').forEach(button => {
+        document.querySelectorAll('button[data-view]').forEach(button => {
             button.addEventListener('click', () => {
                 this.currentMode = button.dataset.view;
                 document.getElementById('visualization-mode').value = this.currentMode;
                 this.switchMode();
+                if (button.id === 'probe-edge') document.getElementById('probe-x').focus();
             });
         });
-        this.motionPreference.addEventListener('change', () => {
-            this.networkViz.stopAnimation();
-            this.inferenceEngine.stopAnimation();
-            this.isAnimating = false;
-            this.updateAnimationControl();
-        });
+        this.motionPreference.addEventListener('change', () => this.stopAnimation());
     }
     
     async fetchJSON(path) {
@@ -66,62 +51,69 @@ class KANVisualizer {
 
     async loadData() {
         try {
-            // load datasets
             this.datasets = await this.fetchJSON('data/datasets.json');
-            
-            // load initial model
-            return await this.loadModel();
-            
         } catch (error) {
-            console.error('error loading data:', error);
-            this.showError(`failed to load data (${error.message}). please check that the json files exist.`);
-            return false;
+            this.showLoading(`Could not load datasets. ${error.message}`);
+            return;
         }
+        const picker = document.getElementById('model-select');
+        picker.disabled = false;
+        this.loadModel(picker.value);
     }
-    
-    async loadModel() {
-        const name = this.currentModelName;
+
+    async loadModel(name) {
+        // A second request for A supersedes the first even if B never finished.
+        const request = ++this.requestId;
+        this.showLoading();
         try {
-            console.log(`loading model: ${name}`);
-            this.networkViz.stopAnimation();
-            this.inferenceEngine.stopAnimation();
-            
             const model = await this.fetchJSON(`data/${name}.json`);
-            // A newer selection may have started while this response was in flight.
-            if (name !== this.currentModelName) return false;
+            if (request !== this.requestId) return;
             KANForward.forward(model, new Array(model.metadata.architecture[0]).fill(0));
             this.currentModel = model;
+            this.currentModelName = name;
+            this.selectedEdge = { layer: 0, input: 0, output: 0 };
             this.getDatasetForModel();
-            
-            console.log('model loaded:', this.currentModel);
-            
-            // update ui
             this.updateModelInfo();
-            
-            // refresh current visualization
+
+            // Plotly and the network graph measure their containers during render.
+            document.getElementById('main-content').hidden = false;
+            document.getElementById('visualization-mode').disabled = false;
+            document.getElementById('loading-overlay').hidden = true;
             this.switchMode();
-            this.hideLoading();
-            return true;
-            
         } catch (error) {
-            if (name !== this.currentModelName) return false;
-            console.error('error loading model:', error);
-            this.showError(`failed to load model: ${name}. ${error.message}`);
-            return false;
+            if (request !== this.requestId) return;
+            this.showLoading(`Could not load ${name}. ${error.message}`);
         }
     }
-    
+
+    showLoading(error = '') {
+        this.currentModel = null;
+        this.currentModelName = null;
+        this.stopAnimation();
+        document.getElementById('main-content').hidden = true;
+        document.getElementById('visualization-mode').disabled = true;
+        const status = document.getElementById('loading-overlay');
+        status.hidden = false;
+        status.querySelector('.spinner').hidden = Boolean(error);
+        status.querySelector('p').textContent = error || 'Loading trained model…';
+        status.querySelector('button').hidden = !error;
+    }
+
     updateModelInfo() {
         const info = this.currentModel.metadata;
         const infoText = `${info.num_layers} layers | ${info.total_parameters} parameters | Gaussian RBF | ${info.grid_size} intervals / ${info.grid_size + 1} centers`;
         document.getElementById('network-info').textContent = infoText;
     }
     
-    switchMode() {
+    stopAnimation() {
         this.networkViz.stopAnimation();
         this.inferenceEngine.stopAnimation();
         this.isAnimating = false;
         this.updateAnimationControl();
+    }
+
+    switchMode() {
+        this.stopAnimation();
         this.updateGuide();
         // hide all panels
         document.querySelectorAll('.panel').forEach(panel => {
@@ -137,10 +129,10 @@ class KANVisualizer {
         // initialize appropriate visualization
         switch (this.currentMode) {
             case 'network':
-                this.networkViz.render(this.currentModel);
+                this.networkViz.render(this.currentModel, this.selectedEdge);
                 break;
             case 'splines':
-                this.splineViz.render(this.currentModel);
+                this.splineViz.render(this.currentModel, this.selectedEdge);
                 break;
             case 'inference':
                 this.inferenceEngine.render(this.currentModel, this.getDatasetForModel());
@@ -162,9 +154,9 @@ class KANVisualizer {
 
     updateGuide() {
         const explanations = {
-            network: 'The graph reads left to right from the inputs through the hidden nodes to the output, and you can select any node or edge to inspect it. Edge width summarizes sampled edge RMS.',
-            splines: 'Choose a layer and connection to inspect its base activation plus Gaussian RBF branch, with diamonds marking the Gaussian centers.',
-            inference: 'Moving a slider recomputes the model, after which the labels show actual activations, the edges show signed contributions and the output appears beside the target value.',
+            network: 'Select an edge to see its learned curve. Thicker lines indicate larger sampled edge RMS, not feature importance.',
+            splines: 'Click a curve or center to inspect the base activation plus Gaussian RBF contribution. In the shaded regions, only the Gaussian input is clamped.',
+            inference: 'Move a slider to compare the prediction with the target. The labels show actual activations at this input.',
             training: 'The recorded training loss appears beside its relative decrease over a rolling window, so a negative decrease means the loss rose.'
         };
         document.getElementById('view-explanation').textContent = explanations[this.currentMode];
@@ -176,7 +168,8 @@ class KANVisualizer {
 
     updateAnimationControl() {
         const button = document.getElementById('play-button');
-        button.disabled = this.motionPreference.matches || !['network', 'inference'].includes(this.currentMode);
+        button.hidden = !['network', 'inference'].includes(this.currentMode);
+        button.disabled = !this.currentModel || this.motionPreference.matches || button.hidden;
         button.setAttribute('aria-pressed', String(Boolean(this.isAnimating)));
         button.textContent = this.motionPreference.matches
             ? 'Reduced motion: use manual controls'
@@ -194,35 +187,6 @@ class KANVisualizer {
         this.updateAnimationControl();
         if (this.isAnimating) visualization.startAnimation();
         else visualization.stopAnimation();
-    }
-    
-    hideLoading() {
-        const overlay = document.getElementById('loading-overlay');
-        overlay.style.opacity = '0';
-        this.hideTimer = setTimeout(() => {
-            overlay.style.display = 'none';
-        }, 300);
-    }
-    
-    showError(message) {
-        const overlay = document.getElementById('loading-overlay');
-        // A fade-out still pending from an earlier successful load must not hide the error.
-        clearTimeout(this.hideTimer);
-        overlay.style.display = 'flex';
-        overlay.style.opacity = '1';
-        const box = document.createElement('div');
-        box.style.textAlign = 'center';
-        const title = document.createElement('h2');
-        title.textContent = 'error';
-        const text = document.createElement('p');
-        text.textContent = message;
-        const reload = document.createElement('button');
-        reload.type = 'button';
-        reload.textContent = 'reload page';
-        reload.style.cssText = 'margin-top: 20px; padding: 10px 20px; background: white; color: #667eea; border: none; border-radius: 5px; cursor: pointer;';
-        reload.addEventListener('click', () => location.reload());
-        box.append(title, text, reload);
-        overlay.replaceChildren(box);
     }
 }
 

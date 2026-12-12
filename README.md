@@ -1,19 +1,42 @@
 # kan-visualizer
 
-This is a [browser viewer](https://mottopanikeiku.github.io/kan-visualizer/) for small networks whose edges are learned curves, where each edge computes a base activation plus a weighted sum of fixed Gaussian bumps. [Liu et al.'s KAN](https://arxiv.org/abs/2404.19756) uses B-splines in that place, and [FastKAN](https://github.com/ZiyaoLi/fast-kan) made the same swap to Gaussians.
+[Inspect a trained network](https://mottopanikeiku.github.io/kan-visualizer/) · [Try the branch experiment offline](docs/cancellation/README.md) · [Equations and training](docs/GUIDE.md)
 
-![Sweeping the input of a trained sine-wave network while the output tracks the target](assets/kan-inference.gif)
+Each edge learns a curve. Follow one edge from its Gaussian components to its signed contribution to a prediction, or ask what a group of edges can explain together.
 
-The viewer ships three trained models, a 1D sine wave, a 2D Gaussian wave and `sin(xy) + 0.5 tanh(x-y)`, with four views of each:
+## Can seven branches explain a 15-branch network?
 
-- A network graph, where you can click any node or edge and where edge width shows the edge's typical output size.
-- Edge functions, which plot the learned curve on any edge with its Gaussian centers marked.
-- Live inference, where dragging the inputs recomputes every activation and edge contribution in the browser.
-- Training history, which shows the recorded loss for each epoch.
+The Gaussian wave `sin(x) exp(−y²)` should shrink in magnitude as `y` moves away from zero. Flip the sign of `y` instead and it should stay put. Give only the selected branches the new `y` and compare the two moves.
+
+[![Two equal steps on the Gaussian wave. On test inputs the exploratory seven-branch patch passes the treatment limit (23.93% ≤ 25%) but leaks too much on a sign flip (10.04% > 8.76%).](docs/cancellation/contrast.svg)](docs/cancellation/README.md)
+
+The curves show the target at `x = π/2`. The bars summarize **256 test pairs** for one checkpoint, not just the illustrated input. The seven branches were picked on discovery inputs in an exploratory search after the triple’s test result was known. This is a miss for **that selection**, not a lower bound on network size.
+
+Open [viewer.html](docs/cancellation/viewer.html) from a local checkout and choose `web/data/model_2d.json`. Or make a self-contained copy with Node 20+, no packages or training:
+
+```sh
+node docs/cancellation/experiment.cjs --html > cancellation.html
+```
+
+Try **Joint 7**, then switch **Discovery** to **Test**. Trace a dot to see how much the other eight branches add back. [Method, controls and JSON report](docs/cancellation/README.md)
+
+## Inspect a single edge
+
+In the [network viewer](https://mottopanikeiku.github.io/kan-visualizer/), choose **Inspect edge → Probe this edge**. Move the argument from `1` to `2`: the dotted Gaussian term stays fixed at the grid boundary while the dashed base still changes. The probe isolates one edge. **Live inference** instead recomputes all activations and contributions at a task input.
+
+This [KAN](https://arxiv.org/abs/2404.19756) variant uses fixed Gaussian centers rather than B-splines, as in [FastKAN](https://github.com/ZiyaoLi/fast-kan). Graph widths summarize sampled edge RMS, not feature importance. The four views also include recorded training loss for each of the three exports.
+
+To serve the network viewer locally, open `http://127.0.0.1:8002/` after running:
+
+```sh
+python3 -m http.server 8002 --bind 127.0.0.1 --directory web
+```
+
+This viewer loads D3 and Plotly from CDNs. The branch experiment above is independent of both.
 
 ## Against plain MLPs
 
-On the 1D sine wave the Gaussian-edge network beat MLPs of the same depth and parameter count in all five seeds, but on both 2D targets it lost in all five, with 4.5 to 100 times the MLPs' median error.
+Median evaluation-grid MSE across five paired seeds (lower is better):
 
 | Target | Gaussian edge | MLP Tanh | MLP SiLU |
 | --- | ---: | ---: | ---: |
@@ -21,22 +44,6 @@ On the 1D sine wave the Gaussian-edge network beat MLPs of the same depth and pa
 | `sin(x) exp(-y²)` | 0.0018 | 0.00029 | 0.00040 |
 | `sin(xy) + 0.5 tanh(x-y)` | 0.020 | 0.00069 | 0.00020 |
 
-The table shows median MSE on a held-out grid, and every model saw the same data, minibatches and Adam steps. The parameter matching is described in [docs/GUIDE.md](docs/GUIDE.md), and all 45 runs are plotted in [mlp-comparison.svg](assets/mlp-comparison.svg).
+The Gaussian-edge model beat both MLPs on the 1D task in every seed and lost to both on each 2D task in every seed. In these [recorded runs](results/mlp_comparison/summary.json), training inputs and initial weights drew from the **same seed**, so they were not independent. These results describe those runs, not the viewer checkpoints.
 
-## Running and retraining
-
-The viewer is static, so serving the `web` directory is all it needs:
-
-```sh
-python3 -m http.server 8002 --directory web
-```
-
-Retraining the models or rerunning the comparison needs Python 3.13, [uv](https://docs.astral.sh/uv/) and Node, and the lockfile installs the CPU build of PyTorch.
-
-```sh
-uv venv --python 3.13
-uv pip sync --index-strategy unsafe-best-match --python .venv/bin/python requirements.lock
-.venv/bin/python test_kan.py
-```
-
-The layer equation, export format and comparison commands are in [docs/GUIDE.md](docs/GUIDE.md). Training uses [PyTorch](https://pytorch.org/), the viewer is built on [D3](https://d3js.org/) and [Plotly](https://plotly.com/javascript/), and the code is under the MIT license.
+[Medians and ranges](assets/mlp-comparison.svg) · [Pairing, seed limitation and reproduction](docs/GUIDE.md#tests-and-mlp-comparison) · [MIT license](LICENSE)

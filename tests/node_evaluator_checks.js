@@ -19,6 +19,31 @@ function close(actual, expected, label, atol = ATOL, rtol = RTOL) {
     return error;
 }
 
+// A signed, non-unit scaler and an input beyond both grid ends distinguish
+// clamping the Gaussian argument from clamping the entire edge.
+const analytic = {
+    input_features: 1, output_features: 1, base_activation: "tanh",
+    grid_points: [-1, 1], grid_range: [-1, 1], basis_sigma: 0.5,
+    scale_base: 2, base_weights: [[-0.75]],
+    scale_rbf: 3, rbf_scalers: [[-0.5]], rbf_coefficients: [[[2, -1]]]
+};
+for (const scaler of [-0.5, null]) {
+    const layer = {...analytic, rbf_scalers: scaler === null ? null : [[scaler]]};
+    const probe = evaluator.edgeProbe(layer, 0, 0);
+    for (const x of [-2, -1, 0.25, 1, 2]) {
+        const {base, gaussian, total, clamped} = probe(x);
+        const z = Math.min(1, Math.max(-1, x));
+        assert.equal(clamped, z);
+        close(base, -1.5 * Math.tanh(x), "probe base");
+        close(gaussian, 3 * (scaler ?? 1) *
+            (2 * Math.exp(-2 * (z + 1) ** 2) - Math.exp(-2 * (z - 1) ** 2)), "probe Gaussian");
+        assert.equal(total, base + gaussian);
+        assert.equal(total, evaluator.edgeValue(layer, 0, 0, x));
+    }
+    assert.throws(() => probe(NaN), /edge input/);
+}
+assert.throws(() => evaluator.edgeProbe(analytic, 1, 0), /Invalid edge indices/);
+
 const results = payload.cases.map(({model, inputs, name}) => {
     for (const layer of model.layers) {
         assert.equal(layer.edge_evaluations.length,

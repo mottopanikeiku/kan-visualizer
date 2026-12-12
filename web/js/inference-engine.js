@@ -73,46 +73,38 @@ class InferenceEngine {
     
     setupInferenceNetwork() {
         const container = document.getElementById('inference-network');
-        container.innerHTML = '<svg id="inference-svg" viewBox="0 0 400 300" role="img" aria-label="Actual activations and signed edge contributions" aria-describedby="inference-legend"></svg>';
-        
-        const svg = d3.select('#inference-svg');
-        const width = 400;
-        const height = 300;
-        
-        // create simplified network visualization
         const architecture = this.model.metadata.architecture;
         const layerCount = architecture.length;
-        const layerWidth = width / (layerCount + 1);
+        const width = 340;
+        // Each row fits a 13px label above a circle of radius at most 7.
+        const height = 38 * Math.max(...architecture);
+        const nodeX = layer => 30 + (width - 60) * layer / (layerCount - 1);
+        const nodeY = (layer, index) => height * (index + 0.5) / architecture[layer] + 8;
+
+        container.innerHTML = '<svg id="inference-svg" role="img" aria-label="Actual activations and signed edge contributions" aria-describedby="inference-legend"></svg>';
+        const svg = d3.select('#inference-svg').attr('viewBox', `0 0 ${width} ${height}`);
+        const connections = svg.append('g');
         
         // draw layers
         for (let layerIdx = 0; layerIdx < layerCount; layerIdx++) {
             const nodeCount = architecture[layerIdx];
-            const nodeHeight = height / (nodeCount + 1);
-            
             for (let nodeIdx = 0; nodeIdx < nodeCount; nodeIdx++) {
-                const x = layerWidth * (layerIdx + 1);
-                const y = nodeHeight * (nodeIdx + 1);
+                const x = nodeX(layerIdx);
+                const y = nodeY(layerIdx, nodeIdx);
                 
                 svg.append('circle')
                     .attr('class', `inference-node layer-${layerIdx}`)
                     .datum({ layer: layerIdx, index: nodeIdx })
                     .attr('cx', x)
                     .attr('cy', y)
-                    .attr('r', 8)
-                    .attr('fill', this.getNodeColor(layerIdx, layerCount))
-                    .attr('stroke', '#333')
-                    .attr('stroke-width', 1)
                     .append('title');
                 
                 // add activation value text
                 svg.append('text')
                     .attr('class', `activation-text node-${layerIdx}-${nodeIdx}`)
                     .attr('x', x)
-                    .attr('y', y - 15)
-                    .attr('text-anchor', 'middle')
-                    .attr('font-size', '10px')
-                    .attr('fill', '#666')
-                    .text('0.0');
+                    .attr('y', y - 12)
+                    .attr('text-anchor', 'middle');
             }
         }
         
@@ -123,31 +115,21 @@ class InferenceEngine {
             
             for (let i = 0; i < sourceCount; i++) {
                 for (let j = 0; j < targetCount; j++) {
-                    const x1 = layerWidth * (layerIdx + 1);
-                    const y1 = (height / (sourceCount + 1)) * (i + 1);
-                    const x2 = layerWidth * (layerIdx + 2);
-                    const y2 = (height / (targetCount + 1)) * (j + 1);
-                    
-                    svg.append('line')
+                    connections.append('line')
                         .attr('class', `inference-edge edge-${layerIdx}-${i}-${j}`)
                         .datum({ layer: layerIdx, input: i, output: j })
-                        .attr('x1', x1)
-                        .attr('y1', y1)
-                        .attr('x2', x2)
-                        .attr('y2', y2)
-                        .attr('stroke', '#ddd')
-                        .attr('stroke-width', 1)
-                        .attr('opacity', 0.6)
+                        .attr('x1', nodeX(layerIdx))
+                        .attr('y1', nodeY(layerIdx, i))
+                        .attr('x2', nodeX(layerIdx + 1))
+                        .attr('y2', nodeY(layerIdx + 1, j))
                         .append('title');
                 }
             }
         }
     }
     
-    getNodeColor(layerIdx, totalLayers) {
-        if (layerIdx === 0) return '#ff6b6b';
-        if (layerIdx === totalLayers - 1) return '#667eea';
-        return '#4ecdc4';
+    signColor(value) {
+        return value < 0 ? 'var(--negative)' : 'var(--primary)';
     }
     
     updatePrediction() {
@@ -155,8 +137,9 @@ class InferenceEngine {
             `[${this.currentInput.map(x => x.toFixed(1)).join(', ')}]`;
         this.evaluation = this.forwardPass(this.currentInput);
         this.currentOutput = this.evaluation.output[0];
-        document.getElementById('current-output').textContent =
-            this.evaluation.output.map(value => value.toFixed(3)).join(', ');
+        const output = document.getElementById('current-output');
+        output.textContent = this.evaluation.output.map(value => value.toFixed(3)).join(', ');
+        output.style.color = this.signColor(this.currentOutput);
         this.targetOutput = this.computeTargetOutput();
         document.getElementById('target-output').textContent =
             `target (${this.model.metadata.target_id}): ${this.targetOutput.toFixed(3)}`;
@@ -225,9 +208,11 @@ class InferenceEngine {
         });
         const magnitude = Math.max(...this.evaluation.activations.flat().map(Math.abs), 1e-12);
         const nodes = d3.select('#inference-svg').selectAll('.inference-node');
-        nodes.attr('r', node => 6 + 4 * Math.abs(this.evaluation.activations[node.layer][node.index]) / magnitude);
+        const value = node => this.evaluation.activations[node.layer][node.index];
+        nodes.attr('r', node => 4 + 3 * Math.abs(value(node)) / magnitude)
+            .attr('fill', node => this.signColor(value(node)));
         nodes.select('title').text(node =>
-            `${node.layer === 0 ? 'input' : `layer ${node.layer}`}, node ${node.index}: activation ${this.evaluation.activations[node.layer][node.index].toFixed(6)}`
+            `${node.layer === 0 ? 'input' : `layer ${node.layer}`}, node ${node.index}: activation ${value(node).toFixed(6)}`
         );
         this.highlightActiveConnections();
     }
@@ -238,7 +223,7 @@ class InferenceEngine {
         const edges = d3.select('#inference-svg').selectAll('.inference-edge');
         edges.attr('opacity', edge => 0.1 + 0.9 * Math.abs(value(edge)) / magnitude)
             .attr('stroke-width', edge => 1 + 3 * Math.abs(value(edge)) / magnitude)
-            .attr('stroke', edge => value(edge) < 0 ? '#ff6b6b' : '#667eea');
+            .attr('stroke', edge => this.signColor(value(edge)));
         edges.select('title').text(edge =>
             `layer ${edge.layer + 1}, input ${edge.input} → output ${edge.output}: full contribution ${value(edge).toFixed(6)}`
         );
@@ -251,14 +236,13 @@ class InferenceEngine {
                 values.reduce((sum, value) => sum + Math.abs(value), 0) / values.length),
             type: 'scatter',
             mode: 'lines+markers',
-            line: { color: '#667eea', width: 3 },
-            marker: { size: 8, color: '#ff6b6b' }
+            line: { color: '#3547a8', width: 3 },
+            marker: { size: 8 }
         };
         Plotly.newPlot('activation-plot', [plotData], {
-            title: 'mean |activation|',
             xaxis: { title: 'input / layer' },
             yaxis: { title: 'mean |activation|' },
-            margin: { t: 40, r: 20, b: 40, l: 50 },
+            margin: { t: 16, r: 24, b: 48, l: 50 },
             height: 200,
             showlegend: false
         }, { displayModeBar: false, responsive: true });

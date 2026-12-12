@@ -78,7 +78,7 @@
         }
     }
 
-    function evaluateEdge(layer, inIdx, outIdx, x) {
+    function evaluateEdge(layer, inIdx, outIdx, x, separate = false) {
         const clamped = Math.max(layer.grid_range[0], Math.min(layer.grid_range[1], x));
         const coefficients = layer.rbf_coefficients[outIdx][inIdx];
         let rbf = 0;
@@ -87,16 +87,31 @@
             rbf += coefficients[c] * Math.exp(-0.5 * distance * distance);
         }
         const scaler = layer.rbf_scalers === null ? 1 : layer.rbf_scalers[outIdx][inIdx];
-        return layer.scale_base * layer.base_weights[outIdx][inIdx] * activate(layer.base_activation, x) +
-            layer.scale_rbf * scaler * rbf;
+        const base = layer.scale_base * layer.base_weights[outIdx][inIdx] * activate(layer.base_activation, x);
+        const gaussian = layer.scale_rbf * scaler * rbf;
+        const total = base + gaussian;
+        return separate ? { base, gaussian, total, clamped } : total;
     }
 
-    function edgeValue(layer, inIdx, outIdx, x) {
+    function validateEdge(layer, inIdx, outIdx) {
         validateLayer(layer);
         requireValue(Number.isInteger(inIdx) && inIdx >= 0 && inIdx < layer.input_features &&
             Number.isInteger(outIdx) && outIdx >= 0 && outIdx < layer.output_features, 'Invalid edge indices');
+    }
+
+    function edgeValue(layer, inIdx, outIdx, x) {
+        validateEdge(layer, inIdx, outIdx);
         finite(x, 'edge input');
         return evaluateEdge(layer, inIdx, outIdx, x);
+    }
+
+    // Validate the layer once, not once per plot sample or slider event.
+    function edgeProbe(layer, inIdx, outIdx) {
+        validateEdge(layer, inIdx, outIdx);
+        return x => {
+            finite(x, 'edge input');
+            return evaluateEdge(layer, inIdx, outIdx, x, true);
+        };
     }
 
     function forward(model, input) {
@@ -150,5 +165,5 @@
         }
     }
 
-    return { forward, edgeValue, targetValue };
+    return { forward, edgeValue, edgeProbe, targetValue };
 });

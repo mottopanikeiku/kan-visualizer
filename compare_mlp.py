@@ -1,8 +1,9 @@
 """Compare Gaussian-edge networks with dense MLPs on the demo tasks.
 
 Each seed is a separate CPU job. Both families see exactly the same training
-samples and minibatch order. Evaluation is only at the end, without selecting
-checkpoints or hyperparameters from the evaluation grid.
+samples and minibatch order. We record initial and final grid metrics but
+compare only the final iterate. The grid is not used to select checkpoints
+or hyperparameters.
 """
 
 import argparse
@@ -72,7 +73,7 @@ def run_seed(seed, output_dir):
     runs = []
     for task_id, config in CONFIGS.items():
         target = TASKS[task_id][3]
-        # Dedicated generators separate data and batch order from initialization.
+        # Historical replay: data and initialization restart at the same seed.
         data_generator = torch.Generator().manual_seed(seed)
         inputs = torch.rand(config["samples"], config["kan"][0], generator=data_generator) * 4 - 2
         targets = target(inputs)

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Explore Gaussian radial basis edge functions in a small Kolmogorov-Arnold network, with model inference and recorded training losses.">
-    <meta name="theme-color" content="#667eea">
+    <meta name="theme-color" content="#17243a">
     <title>KAN Visualizer - Kolmogorov-Arnold Networks</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23667eea'/%3E%3Cpath d='M8 7v18m2-9L23 7M10 16l13 9' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="styles/main.css">
@@ -14,78 +14,78 @@
 <body>
     <header>
         <div class="container">
-            <h1>Kolmogorov–Arnold networks</h1>
-            <p>Inspect trained Gaussian edge functions and follow their activations.</p>
+            <div class="brand">
+                <svg viewBox="0 0 72 48" width="72" height="48" fill="none" stroke-width="2.5" aria-hidden="true">
+                    <path stroke="#93a9ff" d="M1 40C13 40 12 16 23 16S34 40 45 40M27 40C38 40 38 22 49 22S59 40 71 40"/>
+                    <path stroke="#7ee3cf" d="M1 40C21 40 21 5 35 5S49 40 71 40"/>
+                    <circle cx="35" cy="5" r="4" fill="#7ee3cf"/>
+                </svg>
+                <div>
+                    <h1>Kolmogorov–Arnold networks</h1>
+                    <p>Learned functions on every edge</p>
+                </div>
+            </div>
+            <nav class="controls" aria-label="Model and view">
+                <div class="control-group">
+                    <label for="model-select">Trained model</label>
+                    <select id="model-select" disabled>
+                        <option value="model_1d">1D sine wave</option>
+                        <option value="model_2d">2D Gaussian wave</option>
+                        <option value="model_complex">2D sin(x·y) + 0.5 tanh(x−y)</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <label for="visualization-mode">View</label>
+                    <select id="visualization-mode" disabled>
+                        <option value="network">Network graph</option>
+                        <option value="splines">Gaussian RBF edges</option>
+                        <option value="inference">Live inference</option>
+                        <option value="training">Training history</option>
+                    </select>
+                </div>
+                <button id="play-button" class="play-btn" aria-pressed="false" aria-describedby="motion-note" disabled>Illustrate connectivity</button>
+            </nav>
         </div>
     </header>
 
-    <nav class="controls" aria-label="Model and view">
-        <div class="container">
-            <div class="control-group">
-                <label for="model-select">model:</label>
-                <select id="model-select">
-                    <option value="model_1d">1d sine wave</option>
-                    <option value="model_2d">2d Gaussian wave</option>
-                    <option value="model_complex">2d sin(x·y) + 0.5 tanh(x−y)</option>
-                </select>
-            </div>
-            
-            <div class="control-group">
-                <label for="visualization-mode">view:</label>
-                <select id="visualization-mode">
-                    <option value="network">network graph</option>
-                    <option value="splines">Gaussian RBF edge functions</option>
-                    <option value="inference">live inference</option>
-                    <option value="training">training history</option>
-                </select>
-            </div>
-            
-            <div class="control-group">
-                <button id="play-button" class="play-btn" aria-pressed="false" aria-describedby="motion-note">Illustrate connectivity</button>
-            </div>
-        </div>
-    </nav>
+    <div id="loading-overlay" role="status" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <p>Loading trained model…</p>
+        <button type="button" hidden>Reload page</button>
+    </div>
 
-    <main id="main-content" class="container">
-        <section class="guide" aria-labelledby="guide-title">
-            <h2 id="guide-title">Inspect the model</h2>
-            <p>Choose a view to inspect the network, its edge functions or a prediction.</p>
+    <main id="main-content" class="container" hidden>
+        <section class="guide" aria-label="Inspect the model">
             <ol class="guide-steps">
-                <li><button type="button" data-view="network" aria-current="step">1. Find a node</button></li>
-                <li><button type="button" data-view="splines">2. Inspect an edge</button></li>
-                <li><button type="button" data-view="inference">3. Move an input</button></li>
-                <li><button type="button" data-view="training">4. Check the loss</button></li>
+                <li><button type="button" data-view="network" aria-current="step"><span>01</span> Network</button></li>
+                <li><button type="button" data-view="splines"><span>02</span> Edge probe</button></li>
+                <li><button type="button" data-view="inference"><span>03</span> Live inference</button></li>
+                <li><button type="button" data-view="training"><span>04</span> Training loss</button></li>
             </ol>
             <p id="view-explanation" role="status" aria-live="polite"></p>
-            <p id="motion-note">In the network view, particles illustrate connectivity, and in the inference view, input sweeps recompute predictions. Reduced-motion mode turns both off but keeps the manual controls.</p>
         </section>
         <!-- network visualization panel -->
         <section id="network-panel" class="panel active" aria-labelledby="network-title">
             <div class="panel-header">
                 <h2 id="network-title">Network architecture</h2>
-                <div class="info">
-                    <span id="network-info">loading...</span>
-                    <p>Edge width and opacity scale with sampled edge RMS.</p>
-                </div>
+                <span class="info" id="network-info">loading...</span>
             </div>
             <div class="visualization-container">
                 <svg id="network-svg" role="img" aria-label="Network architecture" aria-describedby="network-keyboard-help"></svg>
                 <div id="network-sidebar">
                     <div class="graph-controls">
-                        <p id="network-keyboard-help">Select a node or edge in the graph or with these menus, where the arrow keys change the selection.</p>
+                        <p id="network-keyboard-help">Click the graph or use the arrow keys in the menus.</p>
                         <label for="network-node-select">Inspect node</label>
                         <select id="network-node-select" aria-controls="layer-info"></select>
+                        <div id="layer-info"></div>
                         <label for="network-edge-select">Inspect edge</label>
                         <select id="network-edge-select" aria-controls="edge-details"></select>
                         <p id="network-selection" role="status" aria-live="polite"></p>
                     </div>
-                    <div id="layer-details">
-                        <h3>layer details</h3>
-                        <div id="layer-info">select a node to see details</div>
-                    </div>
                     <div id="edge-details">
-                        <h3>edge function</h3>
-                        <div id="edge-plot"></div>
+                        <h3>Full edge function</h3>
+                        <div id="edge-spline-plot" role="img" aria-label="Selected full sampled edge function"></div>
+                        <button type="button" class="play-btn" id="probe-edge" data-view="splines">Probe this edge →</button>
                     </div>
                 </div>
             </div>
@@ -94,7 +94,7 @@
         <!-- Gaussian RBF edge visualization panel -->
         <section id="splines-panel" class="panel" aria-labelledby="splines-title">
             <div class="panel-header">
-                <h2 id="splines-title">Learned Gaussian edge functions</h2>
+                <h2 id="splines-title">Edge probe</h2>
                 <div class="controls">
                     <label for="layer-select">layer:</label>
                     <select id="layer-select"></select>
@@ -103,11 +103,35 @@
                 </div>
             </div>
             <div class="visualization-container">
-                <div id="spline-plot" role="img" aria-label="Sampled full edge contribution and Gaussian centers"></div>
+                <div class="curve-stage">
+                    <div class="curve-key">
+                        <span class="full-key">Full edge</span>
+                        <span class="base-key">Base</span>
+                        <span class="rbf-key">Gaussian RBF</span>
+                        <span>◆ Centers (bottom row)</span>
+                    </div>
+                    <div id="spline-plot" role="img" aria-label="Full edge, scaled base and Gaussian curves with a movable probe. Diamonds below the curves mark Gaussian centers."></div>
+                    <div class="probe-control">
+                        <label for="probe-x">Edge input <span id="probe-input" aria-hidden="true"></span></label>
+                        <input type="range" id="probe-x" step="any" aria-describedby="probe-clamp">
+                        <p id="probe-clamp"></p>
+                    </div>
+                </div>
                 <div id="spline-info">
-                    <h3>function details</h3>
-                    <div id="function-equation"></div>
+                    <section class="probe-readout" aria-labelledby="terms-title">
+                        <h3 id="terms-title">What this edge adds</h3>
+                        <dl>
+                            <div><dt class="base-key">Scaled base</dt><dd id="probe-base"></dd></div>
+                            <div><dt class="rbf-key">Gaussian RBF</dt><dd id="probe-rbf"></dd></div>
+                            <div><dt class="full-key">Sum</dt><dd id="probe-total"></dd></div>
+                        </dl>
+                        <p>The next node sums this value with its other incoming edges.</p>
+                    </section>
                     <div id="function-stats"></div>
+                    <details>
+                        <summary>Equation and coefficients</summary>
+                        <div id="function-equation"></div>
+                    </details>
                 </div>
             </div>
         </section>
@@ -116,14 +140,19 @@
         <section id="inference-panel" class="panel" aria-labelledby="inference-title">
             <div class="panel-header">
                 <h2 id="inference-title">Live inference</h2>
-                <p id="inference-legend">Nodes show activations and edges show contributions at the current input. Size follows magnitude, while color shows the sign, blue for nonnegative values and red for negative ones.</p>
+                <p id="inference-legend">Node size shows activation magnitude. Line width ranges from 1 SVG unit at zero to 4 SVG units for the largest absolute contribution at this input. Both use <strong>blue for zero or positive</strong> and <strong class="negative">red for negative</strong> values.</p>
             </div>
             <div class="visualization-container">
                 <div class="input-controls">
-                    <h3>inputs</h3>
+                    <h3>Inputs</h3>
                     <div id="input-sliders"></div>
                     <div class="input-values">
-                        <strong>current input:</strong> <span id="current-input">[0]</span>
+                        <strong>Current input:</strong> <span id="current-input">[0]</span>
+                    </div>
+                    <div class="output-display">
+                        <h3>Prediction</h3>
+                        <div id="current-output">0.000</div>
+                        <div id="target-output">target: 0.000</div>
                     </div>
                 </div>
                 <div class="inference-visualization">
@@ -142,15 +171,10 @@
                             <tbody id="edge-values"></tbody>
                         </table>
                     </details>
-                    <div class="output-display">
-                        <h3>output</h3>
-                        <div id="current-output">0.000</div>
-                        <div id="target-output">target: 0.000</div>
-                    </div>
                 </div>
                 <div class="activation-flow">
-                    <h3>mean absolute actual activation</h3>
-                    <div id="activation-plot" role="img" aria-label="Mean absolute actual activation by layer"></div>
+                    <h3>Mean absolute activation</h3>
+                    <div id="activation-plot" role="img" aria-label="Mean absolute activation by layer"></div>
                 </div>
             </div>
         </section>
@@ -173,6 +197,7 @@
 
     <footer>
         <div class="container">
+            <p id="motion-note">In the network view, particles illustrate connectivity. In live inference, input sweeps recompute predictions. Reduced motion turns both off but keeps manual controls.</p>
             <p>
                 I built this view with D3.js and Plotly.
                 <a href="https://github.com/mottopanikeiku/kan-visualizer" target="_blank" rel="noopener noreferrer">Source code</a> |
@@ -180,12 +205,6 @@
             </p>
         </div>
     </footer>
-
-    <!-- loading overlay -->
-    <div id="loading-overlay" role="status" aria-live="polite">
-        <div class="spinner" aria-hidden="true"></div>
-        <p>Loading trained models…</p>
-    </div>
 
     <!-- scripts -->
     <script src="js/utils.js"></script>
